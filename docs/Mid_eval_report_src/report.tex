@@ -1,0 +1,291 @@
+\documentclass[12pt, a4paper]{article}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usepackage{float}
+\usepackage[margin=2cm]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs,tabularx,array}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning}
+
+\tikzset{
+  startstop/.style = {rectangle, rounded corners, minimum width=2.5cm, minimum height=1cm, align=center, draw=black},
+  process/.style   = {rectangle, minimum width=2.5cm, minimum height=1cm, align=center, draw=black},
+  arrow/.style     = {thick, ->, >=Stealth}
+}
+
+\title{Bionic Interface: Wearable EMG Front End}
+\author{Devesh Alokam, Koyyana Satya Sri Ram Satwik}
+\date{December 2026}
+
+\begin{document}
+
+\maketitle
+
+\section{Introduction to the Problem Statement}
+The given problem statement is an example of how electronics can be used in medical applications. This particular problem requires us to design an analog front-end that transforms the EMG signals into a form which can be used. We will be converting the EMG signal into a smooth DC output between 0V and 3.3V, which is proportional to the muscle contraction.
+
+The EMG signals produced range from 100 $\mu$V to 2 mV and have a frequency range of 20Hz to 500Hz. We will also have to deal with power-line interference of 50Hz which lies in the required frequency range. We will have to design a circuit which filters the unwanted frequencies, amplifies the signal (around 500 to 1500 voltage gain) and convert it into a DC output.
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\linewidth]{Screenshot (50).png}
+    \caption{EMG Signals}
+    \label{fig:emg-signals}
+\end{figure}
+\pagebreak
+\section{The Proposed System Architecture}
+\begin{figure}[htbp]
+\centering
+\resizebox{\textwidth}{!}{% Scales the diagram automatically to fit your page margins
+\begin{tikzpicture}[node distance=1.2cm and 1.2cm]
+
+  % Top row (left to right)
+  \node (start)         [startstop]                    {EMG\\Input};
+  \node (Iamp)          [process, right=of start]      {Instrumentation\\Amplifier};
+  \node (filters)       [process, right=of Iamp]       {Filtering\\Stage};
+
+  % Middle diagonal step (down and right)
+  \node (Amplification) [process, below right=of filters] {Additional\\Amplification};
+
+  % Bottom row (right to left)
+  \node (Prectifier)    [process, below left=of Amplification] {Precision\\Rectifier};
+  \node (envelope)      [process, left=of Prectifier]  {Envelope\\Detection};
+  \node (output)        [startstop, left=of envelope]  {DC\\Output};
+
+  % Arrows
+  \draw [arrow] (start)         -- (Iamp);
+  \draw [arrow] (Iamp)          -- (filters);
+  \draw [arrow] (filters)       -| (Amplification);
+  \draw [arrow] (Amplification) |- (Prectifier);
+  \draw [arrow] (Prectifier)    -- (envelope);
+  \draw [arrow] (envelope)      -- (output);
+
+\end{tikzpicture}%
+}
+\caption{EMG Signal Processing}
+\label{fig:emg_arch}
+\end{figure}
+\underline{EMG Input: } The signal is obtained from the skin electrodes placed on the muscle.
+
+\underline{Instrumentation Amplifier: }The signal is passed to the Instrumentation amplifier first as it provides high input impedance (which helps with retaining most of the input signal) and provides high CMRR. It also amplifies the signal so the filters can work on it without losing too much power in the signal.
+
+\underline{Filtering Stage: }This is where we attenuate the frequencies higher than 500Hz and lower than 20Hz. We also attenuate the power-line frequency of 50Hz.
+
+\underline{Additional Amplification: }In this stage we distribute the amplification among the stages of the chain to avoid Op Amp saturation (when the signal gets cut off due to the power rails).
+
+\underline{Precision Rectifier: }Combining the Op Amp amplifier with diodes and resistors we can flip the negative part of the signal to make it positive without changing much of the small signals.
+
+\underline{Envelope Detection: }This stage traces a smooth curve following the average of the AC signal to output a DC voltage.
+
+This is the system architecture we are following. We have managed to design circuits till the filtering stage.
+\pagebreak
+\section{Mathematical Design}
+\underline{Requirements and Design: }
+\newline
+Input: 100 $\mu$V to 2 mV (taken as peak), 20 to 500 Hz, with 50 Hz interference.
+\newline
+Output: smooth DC, 0 to 3.3 V.
+\newline
+The circuit runs from a single 3.3 V supply, and signals swing around a reference V$\_$REF = 1.65 V.
+\newline
+\underline{Overall Gain Distribution: }
+\newline
+The largest input must not clip so, A$\_$max = 1.65V/2mV = 825 V/V. We will target a gain of about 720 V/V in the range of 500 V/V to 1500 V/v.
+\newline
+The total gain is:
+\newline
+A = A$\_$IA $\times$ A$\_$HP $\times$ A$\_$LP $\times$ A$\_$notch $\times$ A$\_$gain
+\newline
+The IA gain is limited by the electrode offset (let us assume the offset is 0.3 V), then A$\_$IA = 1.65/0.3 = 5.5 V/V.
+\newline
+So, we choose A$\_$IA = 5 V/V.
+
+Both the high pass and the low pass filters give a amplification of 1.586 V/V to give a flat response. The notch filter gives a gain of 1.
+
+The remaining gain is given be an additional non-inverting amplifier after the filtration stage. This stage will give an extra amplification of 57.2 V/V to give a total gain of about 724 V/V gain. We can get this gain by using a general non-inverting amplifier with 57.2 gain as, (1 + 562k/10k) = A$\_$gain.
+\newline
+\underline{Differential Gain and CMRR: }
+\newline
+With R = 100 k$\Omega$ and R$\_$G = 50 k$\Omega$:
+\newline
+A$\_$d = (1 + 2R / R$\_$G)$\times$G where G is the differential gain by the third Op Amp, which is one so, the final gain is A$\_$d = (1 + 200/50) = 5 V/V.
+\newline
+The first two op-amps pass the common-mode voltage (the part shared by both inputs) at a gain of 1. The third Op Amp will have the A$\_$cm depend on the resistor tolerance. If we take the worst case, we find A$\_$cm = 2t where t is the tolerance of the resistors. For a tolerance of t = 0.001,
+\newline
+CMRR = 20$\log(A$\_$d/A$\_$cm)$,
+\newline
+CMRR = 20$\log(5/0.002)$,
+\newline
+CMRR = 68 dB.
+\newline
+We can check the CMRR for different resistors based on their tolerances.
+\newline
+\underline{Filter Selection: }
+\newline
+We use Sallen-Key active filters, each gives a second-order (40 dB per decade) slope with one op-amp. For a flat response the Q = 0.707, and we know k = 3-1/Q = 1.586, this is how K is chosen for the second order Sallen-Key circuit. To find the design specifications of the filter, we have a formula for the cut off frequency of the filter, we choose a suitable value for the capacitance and then find R using the formula.R$\_$f is also given a suitable value by us.
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\linewidth]{high-pass.png}
+    \caption{High Pass Filter}
+    \label{fig:high-pass-filter}
+
+    \vspace{0.5cm} % Adds a small vertical gap between the two figures
+
+    \includegraphics[width=0.75\linewidth]{low-pass.png}
+    \caption{Low Pass Filter}
+    \label{fig:low-pass-filter}
+\end{figure}
+High-pass (R = 806 k$\Omega$, C = 10 nF):
+\newline
+f$\_$c = 1/2$\pi$RC = 19.75 Hz
+\newline
+If we do the circuit analysis we will get a transfer function:
+\newline
+$$H_{HP}(s) = \frac{K(sRC)^2}{(sRC)^2 + (3-K)sRC + 1}$$
+\newline
+Low-pass (R = 31.6 k$\Omega$, C = 10 nF) removes high-frequency noise:
+\newline
+f$\_$c = 1 / (2$\pi$RC) = 503.7 Hz
+\newline
+Similarly the transfer function for the low pass filter is:
+\newline
+$$H_{LP}(s) = \frac{K}{(sRC)^2 + (3 - K)sRC + 1}$$
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.75\linewidth]{notch.png}
+    \caption{Notch Filter}
+    \label{fig::notch-filter}
+\end{figure}
+50 Hz notch (bootstrapped twin-T: R = 31.8 k$\Omega$, C = 100 nF, with R/2 = 15.9 k$\Omega$ and 2C = 200 nF):
+\newline
+f$\_$o =1/2$\pi$RC = 50 Hz
+\newline
+The transfer function of the notch filter is:
+$$H_N(s) = \frac{s^2 + \omega_0^2}{s^2 + \frac{\omega_0}{Q}s + \omega_0^2}$$
+If K if the ratio for voltage divider then by finding the transfer function and comparing it with the above equation we get Q = 1/[4(1-K)]. For our circuit the feedback fraction K = 100/(100+5.23) = 0.95 from which we get Q = 5 and the bandwidth = f$\_$o/Q = 10 Hz.
+\newline
+\underline{Rectification and Envelope Detection: }
+\newline
+All voltages in this section are measured from V$\_$REF.Generally a full wave rectifier is made up of two Op Amp's out of which the second Op Amp is one that adds two signals.
+If we arrange the resistors in a clever manner then we can get the desired output with two Op Amp's.
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{retifier.png}
+    \caption{Full Wave Rectifier}
+    \label{fig:rectifier}
+\end{figure}
+A capacitor of capacitance C$\_$f = 1$\mu$F will smooth out the rectified wave form. This is a good middle ground between the ripple and the time of response. If we have R$\_$f = 100k$\Omega$ then the time constant will be 0.1 s. The envelope voltage will be the average of the AC signal so, V$\_$env = 2V$\_$p/$\pi$. The capacitor at the end will form a low pass filter with the second Op Amp. The cut off frequency will be f$\_$c = 1/2$\pi$$\tau$ = 1.6 Hz. This means that frequencies below 1.6 Hz will be almost fully passed and as the frequency increases the attenuation will be more severe.
+\newline
+The ripple peak, relative to this average, is about $\frac{2/3}{\sqrt{1 + (2f / f_c)^2}}$.
+\newline
+\underline{Output Scaling(0 to 3.3 V): }
+\newline
+A difference amplifier (inputs 100 k$\Omega$, feedback and ground resistors 340 k$\Omega$) removes the 1.65 V reference and scales the envelope:
+\newline
+\[
+V_{\text{out}} = 3.4 \times \left(V_{\text{env,node}} - V_{\text{REF}}\right)
+\]
+\pagebreak
+
+
+\underline{Frequency response: }
+\newline
+Using the transfer functions for the filters mentioned and multiplying them together and with the gain caused by the additional amplifier we can calculate the gain for each frequency.
+
+The stages are in cascade, so their transfer functions multiply:
+\[
+H(s) = A_{\mathrm{IA}}\, H_{\mathrm{HP}}(s)\, H_{\mathrm{LP}}(s)\,
+       H_{N}(s)\, A_{\mathrm{gain}}\
+\qquad
+\]
+where $A_{\mathrm{IA}} = 5$, $A_{\mathrm{gain}} = 57.2$. Substituting $s = j2\pi f$ and
+taking the magnitude gives:
+
+\begin{center}
+\begin{tabular}{rrrl}
+\hline
+$f$ (Hz) & Gain (V/V) & Gain (dB) & Region \\
+\hline
+2    & 7   & 17.4 & Stopband (drift) \\
+10   & 180 & 45.1 & Attenuated \\
+20   & 517 & 54.3 & Lower band edge \\
+45.3 & 504 & 54.0 & Notch edge \\
+50   & 7   & 17.1 & Mains rejected \\
+55.3 & 509 & 54.1 & Notch edge \\
+100  & 716 & 57.1 & Passband \\
+150  & 719 & 57.1 & Passband \\
+300  & 682 & 56.7 & Passband \\
+500  & 516 & 54.3 & Upper band edge \\
+1000 & 178 & 45.0 & Attenuated \\
+\hline
+\end{tabular}
+\end{center}
+
+These are theoretical values assuming ideal op-amps and exact component
+values. The notch depth at $50\,\mathrm{Hz}$ will be smaller with real
+component tolerances. Simulation of the integrated chain remains to be done.
+\pagebreak
+\section{Design Rationale: }
+\[
+\text{EMG} \rightarrow \text{IA} \rightarrow \text{HPF} \rightarrow
+\text{LPF} \rightarrow \text{Notch} \rightarrow \text{Gain}
+\]
+\[
+\rightarrow \text{Rectifier} \rightarrow \text{Envelope} \rightarrow
+\text{Output shifter} \rightarrow V_{\mathrm{out}}
+\]
+
+\subsection*{Role and position of each stage}
+
+\noindent
+\begin{tabularx}{\textwidth}{@{}c >{\raggedright\arraybackslash}p{3cm} L L@{}}
+\toprule
+\textbf{No.} & \textbf{Stage} & \textbf{Why it is required} &
+\textbf{Why it is in this position} \\
+\midrule
+1 & Instrumentation amplifier &
+Measures and amplifies the difference between the electrodes, has a very high input
+impedance and  CMRR &
+First, so that the weak signal is mostly captured, the shared interference is rejected and the signal is amplified so that filters can work on it. \\
+\addlinespace
+2 & High-pass filter (20 Hz) &
+Removes electrode offset, drift and movement noise and other low frequency noise. &
+Before the main gain, so that the offset cannot saturate it \\
+\addlinespace
+3 & Low-pass filter (500 Hz) &
+Removes noise above 500 Hz &
+Before the main gain and rectifier, so that this noise is not amplified and rectified into
+a false DC level \\
+\addlinespace
+4 & Notch filter (50 Hz) &
+Mains interference lies inside the EMG band at 50 Hz, so the other two filters cannot
+remove it &
+Before the main gain, so that power-line interference does not use up the output range \\
+\addlinespace
+5 & Additional amplification &
+Raises the cleaned signal to a level suitable for rectification &
+After the filters, so that mainly the wanted signal is amplified \\
+\addlinespace
+6 & Precision rectifier &
+EMG swings both ways and averages to nearly zero; and the precision rectifier doesn't lose small signals.&
+After amplification, where errors from the op-amps and diodes are relatively small.\\
+\addlinespace
+7 & Envelope detector &
+Smooths the rectified pulses into a level that follows muscle activity &
+After the rectifier, because averaging the two-sided signal would give V$\_$REF every time.\\
+\addlinespace
+8 & Output shifter &
+Moves the resting level from 1.65 V to near 0 V and scales it into the
+0 to 3.3 V range &
+Last, because it sets the final DC output \\
+\bottomrule
+\end{tabularx}
+\pagebreak
+\section{Progress So Far: }
+So far, we have managed to design a circuit for the instrumentation amplifier, the high pass filter, the low pass filter and the notch filter. Though we have completed the design of the circuit itself we still have not run tests on the small power supply of (0 V-3.3 V), we are using a dual power supply of 9 V. The tests we have run so far are with the dual power supply of 9 V.
+
+Some of the challenges which we faced in the development of the design of the circuits was that sometimes we allowed for floating pins in the circuit, Finding the right amount of capacitance for the circuit.
+
+We still have to design circuits for the additional amplifier, the precision rectifier, envelope detector and scale the final output. After designing the circuit we need to provide the power supply for the circuit and integrate all the different circuits together into one complete analog front end design. Finally, we need to run some simulations with the circuit using different kinds of simulations to check how each part of the circuit is responding.We are also thinking about including two AC coupling stages: 1 $\mu$F with 1 M$\Omega$ before the gain stage (cutoff 0.16 Hz), and 2.2 $\mu$F into the rectifier's 50 k$\Omega$ input resistance (cutoff 1.45 Hz). They block DC offsets. Simulation of the complete circuit remains to be done.
+\end{document}
+
